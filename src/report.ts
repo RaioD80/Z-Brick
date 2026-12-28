@@ -45,7 +45,7 @@ function standingUp(standing: number, balance: StableModel['balance']): Check {
     case 'falls':
       return {
         level: 'problem',
-        text: `${who} não para em pé: o peso fica fora do apoio. Monte sobre uma placa de base ou gire o modelo.`,
+        text: `${who} não para em pé: o peso fica fora do apoio. Monte sobre uma placa de base ou refaça a montagem em outra posição.`,
       };
     case 'wobbly':
       return { level: 'warning', text: `${who} para em pé, mas cai fácil. Uma placa de base deixa firme.` };

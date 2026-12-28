@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { BrickPainter, COLORS, disposeBricks, lights } from './bricks';
+import { BrickPainter, COLORS, cornerOf, disposeBricks, lights, STUD_HEIGHT } from './bricks';
 import type { Piece } from './pieces';
 import type { StableModel } from './stability';
 import { LAYER } from './voxelize';
@@ -49,26 +49,24 @@ export class Viewer {
     this.recenter();
   }
 
-  /** Mostra o modelo original apoiado no chão, sem alterar a geometria. */
-  showModel(geometry: THREE.BufferGeometry): void {
+  /** Mostra o modelo original, sem alterar a geometria. `turn` é como a pessoa virou o modelo. */
+  showModel(geometry: THREE.BufferGeometry, turn: THREE.Matrix4): void {
     geometry.computeBoundingBox();
     const box = geometry.boundingBox!;
     const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const scale = PREVIEW_SIZE / Math.max(size.x, size.y, size.z);
 
     if (this.mesh.geometry !== geometry) this.mesh.geometry.dispose();
     this.mesh.geometry = geometry;
-    this.mesh.scale.setScalar(scale);
-    this.mesh.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     this.mesh.visible = true;
     this.removeBricks();
     this.setGrid(24, 1);
-    this.setSize(size.multiplyScalar(scale));
+    this.place(this.mesh, box, turn, PREVIEW_SIZE / Math.max(size.x, size.y, size.z));
   }
 
-  /** Mostra as peças. Cada quadrado do chão passa a valer um pino. */
-  showBricks({ voxels, pieces, floating, reinforced, fragile }: StableModel, highlights: Highlights): void {
+  /** Mostra as peças, com os pinos virados junto com o modelo. Cada quadrado do chão passa a valer um pino. */
+  showBricks(
+    { voxels, pieces, floating, reinforced, fragile }: StableModel, turn: THREE.Matrix4, highlights: Highlights,
+  ): void {
     this.removeBricks();
     const loose = new Set(floating.flat());
     const colorOf = (piece: Piece) => {
@@ -77,14 +75,29 @@ export class Viewer {
       if (highlights.reinforced && reinforced.has(piece)) return COLORS.reinforced;
       return COLORS.brick;
     };
-    const longest = Math.max(voxels.nx, voxels.ny * LAYER, voxels.nz);
+    const size = new THREE.Vector3(voxels.nx, voxels.ny * LAYER, voxels.nz);
+    const longest = Math.max(...size);
     const scale = PREVIEW_SIZE / longest;
     this.bricks = this.painter.build(voxels, pieces, colorOf);
-    this.bricks.scale.setScalar(scale);
     this.scene.add(this.bricks);
     this.mesh.visible = false;
     this.setGrid(Math.ceil(longest * 1.2) * 2, scale);
-    this.setSize(new THREE.Vector3(voxels.nx, voxels.ny * LAYER, voxels.nz).multiplyScalar(scale));
+    const corner = cornerOf(voxels);
+    const box = new THREE.Box3(corner, size.setY(size.y + STUD_HEIGHT).add(corner));
+    // Só anda pinos inteiros, para as peças continuarem alinhadas às linhas do chão.
+    this.place(this.bricks, box, turn, scale, (value) => Math.ceil(value - 0.5));
+  }
+
+  /** Vira o objeto e o apoia no meio do chão. `box` são os limites dele antes de virar. */
+  private place(
+    object: THREE.Object3D, box: THREE.Box3, turn: THREE.Matrix4, scale: number, align = (value: number) => value,
+  ): void {
+    const turned = box.clone().applyMatrix4(turn);
+    const center = turned.getCenter(new THREE.Vector3());
+    object.quaternion.setFromRotationMatrix(turn);
+    object.scale.setScalar(scale);
+    object.position.set(-align(center.x), -turned.min.y, -align(center.z)).multiplyScalar(scale);
+    this.setSize(turned.getSize(new THREE.Vector3()).multiplyScalar(scale));
   }
 
   private removeBricks(): void {
