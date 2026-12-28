@@ -87,6 +87,13 @@ it('mantém as faces para fora em malhas espelhadas', () => {
   expect(volume(toTriangles(mesh))).toBeCloseTo(48);
 });
 
+it('inclui todas as cópias de uma malha repetida', () => {
+  const copies = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 4, 6), undefined, 2);
+  copies.setMatrixAt(0, new THREE.Matrix4());
+  copies.setMatrixAt(1, new THREE.Matrix4().makeTranslation(10, 0, 0));
+  expect(sizeOf(toTriangles(copies))).toEqual([12, 4, 6]);
+});
+
 it('confere formato e tamanho', () => {
   expect(formatOf('meu.modelo.GLB')).toBe('glb');
   expect(() => checkSize(MAX_BYTES)).not.toThrow();

@@ -20,7 +20,8 @@ export class Viewer {
   private readonly studMaterial = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
   private bricks: THREE.Group | undefined;
   private grid = new THREE.GridHelper(24, 24, 0x5f8577, 0xa9c0b6);
-  private height = 0;
+  /** Tamanho do que está na tela, para a câmera enquadrar. */
+  private readonly size = new THREE.Vector3(PREVIEW_SIZE, 0, PREVIEW_SIZE);
   private queued = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -39,6 +40,8 @@ export class Viewer {
     this.controls.maxDistance = 80;
     this.controls.addEventListener('change', () => this.render());
 
+    // O celular pode descartar a imagem 3D em segundo plano; redesenha quando ela volta.
+    canvas.addEventListener('webglcontextrestored', () => this.render());
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!);
     this.resize();
     this.recenter();
@@ -59,7 +62,7 @@ export class Viewer {
     this.mesh.visible = true;
     this.removeBricks();
     this.setGrid(24, 1);
-    this.setHeight(size.y * scale);
+    this.setSize(size.multiplyScalar(scale));
   }
 
   /** Mostra os blocos. Cada quadrado do chão passa a valer um pino. */
@@ -72,7 +75,7 @@ export class Viewer {
     this.scene.add(this.bricks);
     this.mesh.visible = false;
     this.setGrid(Math.ceil(longest * 1.2) * 2, scale);
-    this.setHeight(voxels.ny * LAYER * scale);
+    this.setSize(new THREE.Vector3(voxels.nx, voxels.ny * LAYER, voxels.nz).multiplyScalar(scale));
   }
 
   private removeBricks(): void {
@@ -91,9 +94,9 @@ export class Viewer {
   }
 
   /** Acompanha a nova altura sem mudar o ângulo que a pessoa escolheu. */
-  private setHeight(height: number): void {
-    const move = (height - this.height) / 2;
-    this.height = height;
+  private setSize(size: THREE.Vector3): void {
+    const move = (size.y - this.size.y) / 2;
+    this.size.copy(size);
     this.controls.target.y += move;
     this.camera.position.y += move;
     this.controls.update();
@@ -101,9 +104,10 @@ export class Viewer {
   }
 
   recenter(): void {
-    // Em telas estreitas a câmera precisa se afastar para caber na largura.
-    const distance = 21 / Math.min(1, this.camera.aspect);
-    this.controls.target.set(0, this.height / 2, 0);
+    // Afasta até a esfera em volta do modelo caber no lado mais estreito da tela.
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect);
+    const distance = (this.size.length() / 2 / Math.sin(Math.atan(half))) * 1.05;
+    this.controls.target.set(0, this.size.y / 2, 0);
     this.camera.position
       .set(0.6, 0.45, 0.85)
       .normalize()

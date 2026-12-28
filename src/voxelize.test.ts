@@ -86,3 +86,35 @@ it('converte o patinho em uma peça só, em qualquer tamanho', () => {
     expect(groups(v)).toBe(1);
   }
 });
+
+const flipped = (p: number[]) =>
+  Array.from({ length: p.length / 3 }, (_, i) => p.slice(i * 3, i * 3 + 3)).reverse().flat();
+
+it('não deixa oco um modelo com faces duplas', () => {
+  const p = Array.from(positions(mesh(new THREE.SphereGeometry(1, 48, 32))));
+  const v = voxelize([...p, ...flipped(p)], 24);
+  const expected = voxelize(p, 24).count;
+  expect(v.count).toBeGreaterThanOrEqual(expected);
+  expect(v.count).toBeLessThan(expected * 1.3);
+});
+
+it('não deixa oco onde uma parte virada do avesso se sobrepõe a outra', () => {
+  const box = () => new THREE.BoxGeometry(6, 12, 6);
+  const v = voxelize([...positions(mesh(box(), 0)), ...flipped(Array.from(positions(mesh(box(), 3))))], 12);
+  expect(filled(v, 4, 5, 3)).toBe(true);
+});
+
+it('mantém ligadas partes unidas por um trecho fino e inclinado', () => {
+  const bar = mesh(new THREE.CylinderGeometry(0.25, 0.25, 12), 6, 6, 6);
+  bar.rotation.set(0.9, 0, 0.7);
+  const ends = [-6, 6].map((y) => {
+    const at = new THREE.Vector3(0, y, 0).applyEuler(bar.rotation).add(bar.position);
+    return mesh(new THREE.SphereGeometry(2, 24, 16), at.x, at.y, at.z);
+  });
+  for (const studs of [8, 13, 20, 40]) expect(groups(voxelize(positions(bar, ...ends), studs))).toBe(1);
+});
+
+it('não une partes que são separadas no modelo', () => {
+  const box = () => new THREE.BoxGeometry(4, 4, 4);
+  expect(groups(voxelize(positions(mesh(box(), 0), mesh(box(), 10)), 14))).toBe(2);
+});

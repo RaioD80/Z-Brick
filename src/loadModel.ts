@@ -53,13 +53,23 @@ async function parse(format: Format, data: ArrayBuffer): Promise<THREE.Object3D>
 /** Junta todas as malhas, já com posição, rotação e escala aplicadas. */
 export function toTriangles(root: THREE.Object3D): THREE.BufferGeometry {
   root.updateMatrixWorld(true);
-  const meshes: THREE.Mesh[] = [];
+  const parts: { mesh: THREE.Mesh; matrix: THREE.Matrix4 }[] = [];
   let corners = 0;
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const position = node.geometry.getAttribute('position');
     if (!position) return;
-    meshes.push(node);
+    if (node instanceof THREE.InstancedMesh) {
+      // Uma malha repetida várias vezes, cada cópia na sua posição.
+      for (let i = 0; i < node.count; i++) {
+        const matrix = new THREE.Matrix4();
+        node.getMatrixAt(i, matrix);
+        parts.push({ mesh: node, matrix: matrix.premultiply(node.matrixWorld) });
+      }
+      corners += cornerCount(node.geometry) * node.count;
+      return;
+    }
+    parts.push({ mesh: node, matrix: node.matrixWorld });
     corners += cornerCount(node.geometry);
   });
 
@@ -71,15 +81,15 @@ export function toTriangles(root: THREE.Object3D): THREE.BufferGeometry {
   const out = new Float32Array(corners * 3);
   const v = new THREE.Vector3();
   let offset = 0;
-  for (const mesh of meshes) {
+  for (const { mesh, matrix } of parts) {
     const index = mesh.geometry.getIndex();
     const count = cornerCount(mesh.geometry);
     // Escala negativa espelha a malha e viraria as faces para dentro.
-    const mirrored = mesh.matrixWorld.determinant() < 0;
+    const mirrored = matrix.determinant() < 0;
     for (let i = 0; i < count; i++) {
       const corner = mirrored && i % 3 !== 0 ? (i % 3 === 1 ? i + 1 : i - 1) : i;
       // getVertexPosition também aplica a pose de personagens com esqueleto.
-      mesh.getVertexPosition(index ? index.getX(corner) : corner, v).applyMatrix4(mesh.matrixWorld);
+      mesh.getVertexPosition(index ? index.getX(corner) : corner, v).applyMatrix4(matrix);
       v.toArray(out, offset);
       offset += 3;
     }

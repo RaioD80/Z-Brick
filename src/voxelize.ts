@@ -32,7 +32,10 @@ export function filled(v: Voxels, x: number, y: number, z: number): boolean {
 export function voxelize(positions: ArrayLike<number>, studs: number): Voxels {
   const { points, dims } = toGrid(positions, studs);
   const cells = solidCells(points, dims);
-  addThinParts(points, dims, cells);
+  const surface = surfaceCells(points, dims);
+  addThinParts(dims, cells, surface);
+  connectParts(dims, cells, surface);
+  fillPockets(dims, cells);
   return trim(dims, cells);
 }
 
@@ -136,12 +139,23 @@ function side(au: number, av: number, bu: number, bv: number, pu: number, pv: nu
   return -((au - bu) * (pv - bv) - (av - bv) * (pu - bu));
 }
 
-/** Partes finas demais para encher meia célula viram uma parede de um bloco, em vez de sumir. */
-function addThinParts(points: Float64Array, dims: number[], cells: Uint8Array): void {
+/** Marca todas as células por onde a superfície do modelo passa. */
+function surfaceCells(points: Float64Array, dims: number[]): Uint8Array {
   const [nx, ny, nz] = dims;
-  const surface = new Uint8Array(cells.length);
+  const surface = new Uint8Array(nx * ny * nz);
   const cell = (value: number, axis: number) =>
     Math.min(dims[axis] - 1, Math.max(0, Math.floor(value + NUDGE[axis])));
+  // Vai de uma célula à outra sem saltos na diagonal, para a superfície ficar contínua.
+  const mark = (from: number[], to: number[]) => {
+    const at = [...from];
+    for (let axis = 0; axis < 3; axis++) {
+      do {
+        surface[at[0] + nx * (at[2] + nz * at[1])] = 1;
+        if (at[axis] !== to[axis]) at[axis] += Math.sign(to[axis] - at[axis]);
+      } while (at[axis] !== to[axis]);
+    }
+    surface[to[0] + nx * (to[2] + nz * to[1])] = 1;
+  };
 
   for (let t = 0; t < points.length; t += 9) {
     let longest = 0;
@@ -150,16 +164,25 @@ function addThinParts(points: Float64Array, dims: number[], cells: Uint8Array): 
       longest = Math.max(longest, Math.max(a, b, c) - Math.min(a, b, c));
     }
     const steps = Math.max(1, Math.ceil(longest * 2));
+    let rowStart: number[] | undefined;
     for (let i = 0; i <= steps; i++) {
+      let last = rowStart;
       for (let j = 0; j <= steps - i; j++) {
         const wa = i / steps, wb = j / steps, wc = 1 - wa - wb;
         const p = (axis: number) =>
           cell(points[t + axis] * wa + points[t + 3 + axis] * wb + points[t + 6 + axis] * wc, axis);
-        surface[p(0) + nx * (p(2) + nz * p(1))] = 1;
+        const next = [p(0), p(1), p(2)];
+        mark(last ?? next, next);
+        if (j === 0) rowStart = next;
+        last = next;
       }
     }
   }
+  return surface;
+}
 
+/** Partes finas demais para encher meia célula viram uma parede de um bloco, em vez de sumir. */
+function addThinParts([nx, ny, nz]: number[], cells: Uint8Array, surface: Uint8Array): void {
   const solid = { nx, ny, nz, cells: cells.slice(), count: 0 };
   const nearSolid = (x: number, y: number, z: number) => {
     for (let dy = -1; dy <= 1; dy++)
@@ -182,6 +205,94 @@ function addThinParts(points: Float64Array, dims: number[], cells: Uint8Array): 
       filled(thin, x, y + 1, z) || filled(thin, x, y, z - 1) || filled(thin, x, y, z + 1)
     ) cells[i] = 1;
   });
+}
+
+/** Chama `visit` para cada vizinho que encosta face a face. */
+function forNeighbors([nx, ny, nz]: number[], i: number, visit: (neighbor: number) => void): void {
+  const x = i % nx;
+  const z = Math.floor(i / nx) % nz;
+  const y = Math.floor(i / (nx * nz));
+  if (x > 0) visit(i - 1);
+  if (x < nx - 1) visit(i + 1);
+  if (z > 0) visit(i - nx);
+  if (z < nz - 1) visit(i + nx);
+  if (y > 0) visit(i - nx * nz);
+  if (y < ny - 1) visit(i + nx * nz);
+}
+
+/**
+ * Religa partes que o modelo une por um trecho fino, como pernas e galhos.
+ * Só caminha por onde a superfície passa: partes separadas no original continuam separadas.
+ */
+function connectParts(dims: number[], cells: Uint8Array, surface: Uint8Array): void {
+  const label = new Int32Array(cells.length).fill(-1);
+  const previous = new Int32Array(cells.length).fill(-1);
+  const parent: number[] = [];
+  const root = (a: number) => {
+    while (parent[a] !== a) a = parent[a] = parent[parent[a]];
+    return a;
+  };
+
+  const queue: number[] = [];
+  for (let start = 0; start < cells.length; start++) {
+    if (!cells[start] || label[start] >= 0) continue;
+    const id = parent.push(parent.length) - 1;
+    label[start] = id;
+    const stack = [start];
+    while (stack.length) {
+      const i = stack.pop()!;
+      queue.push(i);
+      forNeighbors(dims, i, (j) => {
+        if (!cells[j] || label[j] >= 0) return;
+        label[j] = id;
+        stack.push(j);
+      });
+    }
+  }
+
+  // Todas as partes crescem juntas pela superfície; quando duas se encontram, o caminho é preenchido.
+  const fillBack = (i: number) => {
+    for (; i >= 0 && !cells[i]; i = previous[i]) cells[i] = 1;
+  };
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head];
+    forNeighbors(dims, i, (j) => {
+      if (label[j] < 0) {
+        if (!surface[j]) return;
+        label[j] = label[i];
+        previous[j] = i;
+        queue.push(j);
+        return;
+      }
+      const a = root(label[i]);
+      const b = root(label[j]);
+      if (a === b) return;
+      parent[a] = b;
+      fillBack(i);
+      fillBack(j);
+    });
+  }
+}
+
+/** Preenche vazios fechados, que aparecem quando a malha tem faces duplas ou viradas. */
+function fillPockets(dims: number[], cells: Uint8Array): void {
+  const [nx, ny, nz] = dims;
+  const outside = new Uint8Array(cells.length);
+  const stack: number[] = [];
+  const reach = (i: number) => {
+    if (cells[i] || outside[i]) return;
+    outside[i] = 1;
+    stack.push(i);
+  };
+  for (let y = 0, i = 0; y < ny; y++) {
+    for (let z = 0; z < nz; z++) {
+      for (let x = 0; x < nx; x++, i++) {
+        if (x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1) reach(i);
+      }
+    }
+  }
+  while (stack.length) forNeighbors(dims, stack.pop()!, reach);
+  for (let i = 0; i < cells.length; i++) if (!outside[i]) cells[i] = 1;
 }
 
 /** Remove fileiras vazias em volta, para o modelo começar na primeira camada. */
