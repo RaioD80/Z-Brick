@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Transforme um modelo 3D em tijolinhos de montar, direto no navegador." />
+    <title>Z-Brick</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23d8402f' d='M3 3h4v2h2V3h4v2h2v8H1V5h2z'/></svg>" />
+  </head>
+  <body>
+    <header>
+      <h1>Z-Brick</h1>
+      <p>Seu modelo 3D em tijolinhos de montar</p>
+    </header>
+    <main>
+      <section class="panel" aria-label="Modelo">
+        <label class="drop" id="drop" for="file">
+          <strong>Escolher modelo 3D</strong>
+          <span>ou arraste o arquivo até aqui</span>
+          <span class="hint">STL, OBJ ou GLB, até 50 MB</span>
+        </label>
+        <!-- Sem "accept": celulares costumam bloquear .stl e .obj quando ele é usado. -->
+        <input type="file" id="file" />
+        <button type="button" id="sample">Usar modelo de exemplo</button>
+
+        <p id="status" role="status"></p>
+
+        <div id="details" hidden>
+          <dl>
+            <dt>Arquivo</dt><dd id="name"></dd>
+            <dt>Triângulos</dt><dd id="triangles"></dd>
+            <dt>Proporção (L × A × P)</dt><dd id="size"></dd>
+          </dl>
+          <p class="hint">O modelo está deitado? Gire até ele ficar de pé.</p>
+          <div class="row">
+            <button type="button" id="rotate-x">Tombar</button>
+            <button type="button" id="rotate-z">Rolar</button>
+            <button type="button" id="recenter">Centralizar</button>
+          </div>
+        </div>
+        <p class="hint privacy">O arquivo fica no seu aparelho. Nada é enviado para um servidor.</p>
+      </section>
+      <section class="stage" aria-label="Prévia 3D">
+        <canvas id="view" aria-label="Prévia 3D do modelo"></canvas>
+        <p class="empty" id="empty">A prévia aparece aqui</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
