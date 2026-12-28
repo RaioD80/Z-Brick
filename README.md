@@ -1,0 +1,22 @@
+# Z-Brick
+
+Site gratuito que transforma um modelo 3D em uma versão de tijolinhos de montar, com um manual em PDF. Tudo roda no navegador: o arquivo não é enviado para nenhum servidor.
+
+## Etapas
+
+1. Base: envio do arquivo e prévia 3D
+2. Blocos: converter o modelo em uma grade de tijolos
+3. Peças: juntar os blocos em 1x1, 1x2, 2x2 e 2x4
+4. Estabilidade: encontrar peças soltas
+5. PDF: lista de peças e passo a passo por camada
+
+## Rodar no computador
+
+Precisa do Node.js 22 ou mais novo.
+
+```bash
+npm install
+npm run dev
+```
+
+Outros comandos: `npm test` roda os testes e `npm run build` gera o site em `dist/`.
