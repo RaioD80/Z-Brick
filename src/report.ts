@@ -1,21 +1,29 @@
 import type { StableModel } from './stability';
+import { LAYER_MM, STUD_MM, type Voxels } from './voxelize';
 
 export interface Check {
   level: 'ok' | 'warning' | 'problem';
   text: string;
 }
 
-/** Traduz a análise de estabilidade em frases para a pessoa que vai montar. */
-export function stabilityChecks({ floating, standing, weakSpots, balance }: StableModel): Check[] {
-  return [attachment(floating.length, standing), firmness(weakSpots), standingUp(standing, balance)];
+/** Responde, em frases para quem vai montar: está tudo preso? as emendas são firmes? para em pé? */
+export function stabilityChecks({ floating, standing, weakSpots, balance }: StableModel): [Check, Check, Check] {
+  return [attachment(floating.length, standing), firmness(weakSpots.length), standingUp(standing, balance)];
+}
+
+/** Largura, profundidade e altura do modelo montado. */
+export function sizeInCm({ nx, ny, nz }: Voxels): string {
+  const cm = (count: number, mm: number) =>
+    ((count * mm) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  return `${cm(nx, STUD_MM)} × ${cm(nz, STUD_MM)} × ${cm(ny, LAYER_MM)} cm`;
 }
 
 function attachment(floating: number, standing: number): Check {
   if (floating > 0) {
     const what =
       floating === 1
-        ? '1 parte flutua, longe do resto. Ela está em vermelho na prévia.'
-        : `${floating.toLocaleString('pt-BR')} partes flutuam, longe do resto. Elas estão em vermelho na prévia.`;
+        ? '1 parte flutua, longe do resto. Ela está em vermelho.'
+        : `${floating.toLocaleString('pt-BR')} partes flutuam, longe do resto. Elas estão em vermelho.`;
     return { level: 'problem', text: `${what} Mudar o tamanho às vezes fecha o vão.` };
   }
   const parts = standing === 1 ? '' : `, em ${standing.toLocaleString('pt-BR')} partes separadas`;

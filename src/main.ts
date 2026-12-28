@@ -2,12 +2,11 @@ import './style.css';
 import * as THREE from 'three';
 import { Converter } from './converter';
 import { checkSize, formatOf, loadModel, ModelError } from './loadModel';
-import { SIZES, sizeName } from './pieces';
-import { reinforcementLabel, stabilityChecks } from './report';
+import { countBySize } from './pieces';
+import { reinforcementLabel, sizeInCm, stabilityChecks } from './report';
 import { sampleModel } from './sample';
 import type { StableModel } from './stability';
 import { Viewer } from './viewer';
-import { LAYER_MM, STUD_MM } from './voxelize';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = el<HTMLInputElement>('file');
@@ -32,6 +31,7 @@ let model: StableModel | undefined;
 let resizeTimer = 0;
 let busyTimer = 0;
 let lastRequest = 0;
+let manualUrl = '';
 
 try {
   viewer = new Viewer(el<HTMLCanvasElement>('view'));
@@ -80,6 +80,7 @@ studs.addEventListener('input', () => {
   clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(update, 120); // Espera o dedo parar no controle.
 });
+el('manual').addEventListener('click', () => void downloadManual());
 showStuds();
 
 async function open(file: File): Promise<void> {
@@ -134,6 +135,7 @@ async function update(): Promise<void> {
     el('busy').hidden = true;
   }
   showDetails(source, model);
+  el('manual-status').textContent = '';
   draw();
   if (shown !== source) viewer?.recenter();
   shown = source;
@@ -141,20 +143,17 @@ async function update(): Promise<void> {
 
 function showDetails({ name, geometry }: Source, stable: StableModel): void {
   const { voxels, pieces, reinforced, fragile } = stable;
-  const cm = (count: number, mm: number) =>
-    ((count * mm) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   el('name').textContent = name;
   el('triangles').textContent = (geometry.getAttribute('position').count / 3).toLocaleString('pt-BR');
   el('size').textContent = `${voxels.nx} × ${voxels.nz} pinos, ${voxels.ny} camadas`;
-  el('size-cm').textContent =
-    `${cm(voxels.nx, STUD_MM)} × ${cm(voxels.nz, STUD_MM)} × ${cm(voxels.ny, LAYER_MM)} cm`;
+  el('size-cm').textContent = sizeInCm(voxels);
   el('pieces').textContent = pieces.length.toLocaleString('pt-BR');
   el('sizes').replaceChildren(
-    ...SIZES.map((name) => {
+    ...countBySize(pieces).map(({ size, count }) => {
       const item = document.createElement('li');
-      const count = document.createElement('strong');
-      count.textContent = pieces.filter((piece) => sizeName(piece) === name).length.toLocaleString('pt-BR');
-      item.append(count, ` de ${name}`);
+      const total = document.createElement('strong');
+      total.textContent = count.toLocaleString('pt-BR');
+      item.append(total, ` de ${size}`);
       return item;
     }),
   );
@@ -171,6 +170,55 @@ function showDetails({ name, geometry }: Source, stable: StableModel): void {
   el('reinforced-label').textContent = reinforcementLabel(reinforced.size);
   el('details').hidden = false;
 }
+
+/** Gera o PDF página por página, sem travar a tela. */
+async function downloadManual(): Promise<void> {
+  if (!shown || !model) return;
+  const { name } = shown;
+  const chosen = model;
+  const button = el<HTMLButtonElement>('manual');
+  const progress = el('manual-status');
+  button.disabled = true;
+  progress.textContent = 'Preparando o manual…';
+  try {
+    // Só quem pede o manual baixa o gerador de PDF.
+    const [{ createManual, manualFileName }, { PhotoStudio }] = await Promise.all([import('./manual'), import('./photos')]);
+    const studio = new PhotoStudio();
+    try {
+      const manual = await createManual({
+        name,
+        model: chosen,
+        takePhoto: (photo) => studio.take(photo),
+        onPage: async (done, total) => {
+          if (model !== chosen) throw new ModelChanged();
+          progress.textContent = `Desenhando a página ${done} de ${total}…`;
+          await new Promise((resolve) => setTimeout(resolve));
+        },
+      });
+      URL.revokeObjectURL(manualUrl);
+      manualUrl = URL.createObjectURL(manual.output('blob'));
+      const link = document.createElement('a');
+      link.href = manualUrl;
+      link.download = manualFileName(name);
+      link.textContent = 'baixe por aqui';
+      progress.replaceChildren('Manual pronto. Se o download não começou, ', link, '.');
+      link.click();
+    } finally {
+      studio.close();
+    }
+  } catch (error) {
+    if (error instanceof ModelChanged) {
+      progress.textContent = 'O modelo mudou. Peça o manual de novo.';
+    } else {
+      console.error(error);
+      progress.textContent = 'Não deu para gerar o manual. Confira sua internet, recarregue a página e tente de novo.';
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+class ModelChanged extends Error {}
 
 function draw(): void {
   if (!current || !model) return;

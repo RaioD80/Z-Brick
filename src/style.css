@@ -37,7 +37,11 @@ button {
 }
 button:hover { background: #eef4f1; }
 button:disabled { opacity: 0.5; cursor: default; }
-#status:empty { display: none; }
+.primary { width: 100%; font-weight: 600; color: #fff; background: var(--red); border-color: var(--red); }
+.primary:hover { background: #a82a1b; }
+#status:empty, #manual-status:empty { display: none; }
+#manual-status { margin-top: 8px; }
+#manual-status a { color: var(--red); }
 #status.error { padding: 10px 12px; border-radius: 8px; background: #fdecea; color: #8c1d11; }
 #details { display: flex; flex-direction: column; gap: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

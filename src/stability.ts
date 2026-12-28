@@ -11,6 +11,13 @@ const HEAVY = 10;
 
 export type Balance = 'firm' | 'wobbly' | 'falls';
 
+/** O pino entre a camada `y` e a de cima, na coluna (x, z). */
+export interface Stud {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface StableModel {
   /** O modelo já com os reforços. */
   voxels: Voxels;
@@ -19,9 +26,9 @@ export interface StableModel {
   reinforced: Set<Piece>;
   /** Blocos acrescentados ao modelo original. */
   addedBlocks: number;
-  /** Emendas em que um pino só segura uma parte pesada. */
-  weakSpots: number;
-  /** As duas peças de cada uma dessas emendas. */
+  /** Pinos que seguram sozinhos uma parte pesada. */
+  weakSpots: Stud[];
+  /** As duas peças que cada um deles une. */
   fragile: Set<Piece>;
   /** Partes que não se prendem a nada que chegue ao chão. */
   floating: Piece[][];
@@ -55,7 +62,7 @@ export function stabilize(v: Voxels, pieces: Piece[]): StableModel {
     pieces: bench.pieces.filter((piece) => piece !== undefined),
     reinforced,
     addedBlocks: voxels.count - v.count,
-    weakSpots: weakSpots.length,
+    weakSpots: weakSpots.map(({ stud }) => bench.position(stud)).map(([x, y, z]) => ({ x, y, z })),
     fragile: new Set(weakSpots.flatMap(({ stud }) => bench.joinedBy(stud))),
     floating,
     standing: tilts.length,

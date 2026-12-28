@@ -63,3 +63,31 @@ export function countGroups(pieces: Piece[]): number {
   });
   return groups;
 }
+
+/** Sorteio que sempre dá a mesma sequência para a mesma semente. */
+function dice(seed: number): (max: number) => number {
+  return (max) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % max;
+  };
+}
+
+/** Uma forma qualquer: blocos espalhados, varetas ou chapas. */
+export function randomShape(seed: number): Voxels {
+  const roll = dice(seed);
+  const [nx, ny, nz] = [1 + roll(10), 1 + roll(8), 1 + roll(10)];
+  if (seed % 3 === 0) {
+    const density = 10 + roll(80);
+    return model(nx, ny, nz, () => roll(100) < density);
+  }
+  const boxes = Array.from({ length: 2 + roll(6) }, () => {
+    const thick = seed % 3 === 1 ? 1 : 1 + roll(5);
+    const at = [roll(nx), roll(ny), roll(nz)];
+    const size = [thick, thick, thick];
+    size[roll(3)] = 2 + roll(9);
+    return at.map((from, axis) => [from, from + size[axis]]);
+  });
+  return model(nx, ny, nz, (...cell) => boxes.some((box) => box.every(([from, to], axis) => cell[axis] >= from && cell[axis] < to)));
+}

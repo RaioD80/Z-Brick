@@ -3,7 +3,7 @@ import { convert } from './convert';
 import { buildPieces, type Piece } from './pieces';
 import { sampleModel } from './sample';
 import { stabilize, tiltLimit } from './stability';
-import { countGroups, expectExactCover, model, reachable, studsOf } from './testHelpers';
+import { countGroups, expectExactCover, model, randomShape, reachable, studsOf } from './testHelpers';
 import type { Voxels } from './voxelize';
 
 const HEAVY = 10;
@@ -13,34 +13,6 @@ const stable = (v: Voxels) => stabilize(v, buildPieces(v).pieces);
 function drawing(...layers: string[]): Voxels {
   const rows = layers.map((layer) => layer.split('/'));
   return model(rows[0][0].length, rows.length, rows[0].length, (x, y, z) => rows[y][z][x] === '#');
-}
-
-/** Sorteio que sempre dá a mesma sequência para a mesma semente. */
-function dice(seed: number): (max: number) => number {
-  return (max) => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) % max;
-  };
-}
-
-/** Uma forma qualquer: blocos espalhados, varetas ou chapas. */
-function randomShape(seed: number): Voxels {
-  const roll = dice(seed);
-  const [nx, ny, nz] = [1 + roll(10), 1 + roll(8), 1 + roll(10)];
-  if (seed % 3 === 0) {
-    const density = 10 + roll(80);
-    return model(nx, ny, nz, () => roll(100) < density);
-  }
-  const boxes = Array.from({ length: 2 + roll(6) }, () => {
-    const thick = seed % 3 === 1 ? 1 : 1 + roll(5);
-    const at = [roll(nx), roll(ny), roll(nz)];
-    const size = [thick, thick, thick];
-    size[roll(3)] = 2 + roll(9);
-    return at.map((from, axis) => [from, from + size[axis]]);
-  });
-  return model(nx, ny, nz, (...cell) => boxes.some((box) => box.every(([from, to], axis) => cell[axis] >= from && cell[axis] < to)));
 }
 
 /** Partes do modelo que se encostam por alguma face, inclusive de lado. */
@@ -97,7 +69,7 @@ it.each([0, 1, 2, 3])('acerta em formas sorteadas (lote %i)', (batch) => {
     expect(countGroups(pieces), where).toBe(countParts(voxels));
     expect(floating.length + standing, where).toBe(countGroups(pieces));
     expect(floating.flat().every(({ y }) => y > 0), where).toBe(true);
-    if (pieces.length < 40) expect(weakSpots, where).toBe(weakByForce(pieces));
+    if (pieces.length < 40) expect(weakSpots.length, where).toBe(weakByForce(pieces));
     expect(stable(v), where).toEqual(result);
   }
 });
@@ -155,8 +127,9 @@ it('não junta partes que já se apoiam no chão', () => {
 
 it('aponta o pino que segura sozinho uma parte pesada', () => {
   // Duas lajes ligadas por uma coluna de um bloco.
-  const { weakSpots, fragile } = stable(model(4, 5, 4, (x, y, z) => y !== 2 || (x === 1 && z === 1)));
-  expect(weakSpots).toBe(2); // Embaixo e em cima da coluna.
+  const { weakSpots, fragile } = stable(model(4, 5, 4, (x, y, z) => y !== 2 || (x === 1 && z === 2)));
+  // Embaixo e em cima da coluna.
+  expect(weakSpots.sort((a, b) => a.y - b.y)).toEqual([{ x: 1, y: 1, z: 2 }, { x: 1, y: 2, z: 2 }]);
   expect([...fragile].map(({ y }) => y).sort()).toEqual([1, 2, 3]);
 });
 
@@ -172,7 +145,7 @@ it('firma um braço montado em duas fileiras soltas', () => {
   expect(weakByForce(pieces)).toBeGreaterThan(4);
   const result = stabilize(v, pieces);
   expectExactCover(v, result.pieces);
-  expect(result.weakSpots).toBe(0);
+  expect(result.weakSpots).toEqual([]);
   expect(result.addedBlocks).toBe(0);
 });
 

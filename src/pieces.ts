@@ -21,6 +21,15 @@ export const SHAPES = [[4, 2], [2, 4], [2, 2], [2, 1], [1, 2], [1, 1]];
 
 export const sizeName = (p: Piece) => `${Math.min(p.w, p.d)}x${Math.max(p.w, p.d)}`;
 
+/** As colunas (x, z) que a peça ocupa, uma por pino. */
+export function columnsOf({ x, z, w, d }: Piece): [x: number, z: number][] {
+  return Array.from({ length: w * d }, (_, i) => [x + (i % w), z + Math.floor(i / w)]);
+}
+
+export function countBySize(pieces: Piece[]): { size: string; count: number }[] {
+  return SIZES.map((size) => ({ size, count: pieces.filter((piece) => sizeName(piece) === size).length }));
+}
+
 /** Peso de unir conjuntos soltos ao escolher uma peça. Cada camada testa todos e fica com o melhor. */
 const JOIN_WEIGHTS = [0, 10, 40];
 /** Peso de cada bloco pendurado que a peça prende: vem antes de qualquer peça do miolo. */

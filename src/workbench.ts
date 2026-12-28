@@ -621,7 +621,7 @@ export class Workbench {
     return x + this.nx * z + this.area * y;
   }
 
-  private position(i: number): [x: number, y: number, z: number] {
+  position(i: number): [x: number, y: number, z: number] {
     return [i % this.nx, Math.floor(i / this.area), Math.floor(i / this.nx) % this.nz];
   }
 }

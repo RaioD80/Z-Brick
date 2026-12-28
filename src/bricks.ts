@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import { sizeName, type Piece } from './pieces';
 import { filled, LAYER, type Voxels } from './voxelize';
 
+export const COLORS = {
+  brick: 0xf2b632,
+  reinforced: 0x2f7fd8,
+  fragile: 0x8e3fc4,
+  floating: 0xd8402f,
+};
+
+export function lights(): THREE.Light[] {
+  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(8, 16, 12);
+  return [new THREE.HemisphereLight(0xffffff, 0x8aa39a, 1.8), sun];
+}
+
+/** Onde fica o canto da grade. É um deslocamento inteiro: as peças ficam alinhadas às linhas do chão. */
+export const cornerOf = ({ nx, nz }: Voxels) => new THREE.Vector3(-Math.floor(nx / 2), 0, -Math.floor(nz / 2));
+
 /** Desenha as peças de montar. Cada pino mede 1. */
 export class BrickPainter {
   /** Os materiais são brancos: a cor vem de cada peça. */
@@ -10,9 +26,7 @@ export class BrickPainter {
 
   /** Só entram as peças que aparecem por fora. */
   build(v: Voxels, pieces: Piece[], colorOf: (piece: Piece) => number): THREE.Group {
-    // Deslocamento inteiro: as peças ficam alinhadas às linhas do chão.
-    const ox = -Math.floor(v.nx / 2);
-    const oz = -Math.floor(v.nz / 2);
+    const { x: ox, z: oz } = cornerOf(v);
     const bodies = new Map<string, Piece[]>();
     const studs: number[] = [];
     const studColors: number[] = [];

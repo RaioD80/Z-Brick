@@ -1,15 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { BrickPainter, disposeBricks } from './bricks';
+import { BrickPainter, COLORS, disposeBricks, lights } from './bricks';
 import type { Piece } from './pieces';
 import type { StableModel } from './stability';
 import { LAYER } from './voxelize';
 
 const PREVIEW_SIZE = 10;
-const BRICK = 0xf2b632;
-const REINFORCED = 0x2f7fd8;
-const FRAGILE = 0x8e3fc4;
-const FLOATING = 0xd8402f;
 
 /** O que destacar com outra cor na prévia. */
 export interface Highlights {
@@ -24,7 +20,7 @@ export class Viewer {
   private readonly controls: OrbitControls;
   private readonly mesh = new THREE.Mesh(
     new THREE.BufferGeometry(),
-    new THREE.MeshStandardMaterial({ color: BRICK, roughness: 0.55, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: COLORS.brick, roughness: 0.55, side: THREE.DoubleSide }),
   );
   private readonly painter = new BrickPainter();
   private bricks: THREE.Group | undefined;
@@ -37,10 +33,7 @@ export class Viewer {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 
-    const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-    sun.position.set(8, 16, 12);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa39a, 1.8), sun);
-    this.scene.add(this.grid);
+    this.scene.add(...lights(), this.grid);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
 
@@ -79,10 +72,10 @@ export class Viewer {
     this.removeBricks();
     const loose = new Set(floating.flat());
     const colorOf = (piece: Piece) => {
-      if (loose.has(piece)) return FLOATING;
-      if (highlights.fragile && fragile.has(piece)) return FRAGILE;
-      if (highlights.reinforced && reinforced.has(piece)) return REINFORCED;
-      return BRICK;
+      if (loose.has(piece)) return COLORS.floating;
+      if (highlights.fragile && fragile.has(piece)) return COLORS.fragile;
+      if (highlights.reinforced && reinforced.has(piece)) return COLORS.reinforced;
+      return COLORS.brick;
     };
     const longest = Math.max(voxels.nx, voxels.ny * LAYER, voxels.nz);
     const scale = PREVIEW_SIZE / longest;

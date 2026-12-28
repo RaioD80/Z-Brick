@@ -35,6 +35,12 @@
             <label class="slider" for="studs">Lado maior <output id="studs-value" for="studs"></output></label>
             <input type="range" id="studs" min="8" max="64" value="24" />
           </div>
+          <p class="hint">O modelo está deitado? Gire até ele ficar de pé.</p>
+          <div class="row">
+            <button type="button" id="rotate-x">Tombar</button>
+            <button type="button" id="rotate-z">Rolar</button>
+            <button type="button" id="recenter">Centralizar</button>
+          </div>
           <dl>
             <dt>Arquivo</dt><dd><span id="name"></span> (<span id="triangles"></span> triângulos)</dd>
             <dt>Largura × profundidade, altura</dt><dd id="size"></dd>
@@ -51,12 +57,11 @@
               <p class="hint">São peças acrescentadas ou aumentadas para prender partes finas.</p>
             </div>
           </section>
-          <p class="hint">O modelo está deitado? Gire até ele ficar de pé.</p>
-          <div class="row">
-            <button type="button" id="rotate-x">Tombar</button>
-            <button type="button" id="rotate-z">Rolar</button>
-            <button type="button" id="recenter">Centralizar</button>
-          </div>
+          <section aria-labelledby="manual-title">
+            <h2 id="manual-title">Manual de montagem</h2>
+            <button type="button" class="primary" id="manual">Baixar manual em PDF</button>
+            <p class="hint" id="manual-status" role="status"></p>
+          </section>
         </div>
         <p class="hint privacy">O arquivo fica no seu aparelho. Nada é enviado para um servidor.</p>
       </section>

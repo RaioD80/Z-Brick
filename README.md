@@ -8,7 +8,7 @@ Site gratuito que transforma um modelo 3D em uma versão de tijolinhos de montar
 2. Blocos: converter o modelo em uma grade de tijolos
 3. Peças: juntar os blocos em 1x1, 1x2, 2x2 e 2x4
 4. Estabilidade: prender peças soltas, firmar emendas fracas e conferir se o modelo para em pé
-5. PDF: lista de peças e passo a passo por camada
+5. Manual em PDF: lista de peças e uma página por camada, com as peças novas em destaque
 
 ## Rodar no computador
 
