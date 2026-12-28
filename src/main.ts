@@ -20,6 +20,8 @@ const showFragile = el<HTMLInputElement>('show-fragile');
 interface Source {
   name: string;
   geometry: THREE.BufferGeometry;
+  /** Como a pessoa virou o modelo na tela. Os pinos giram junto, sem mexer na montagem. */
+  turn: THREE.Matrix4;
 }
 
 const converter = new Converter();
@@ -68,8 +70,9 @@ el('sample').addEventListener('click', () => {
   show('Patinho de exemplo', sampleModel());
   setStatus('');
 });
-el('rotate-x').addEventListener('click', () => rotate('x'));
-el('rotate-z').addEventListener('click', () => rotate('z'));
+el('turn-x').addEventListener('click', () => turn(new THREE.Matrix4().makeRotationX(Math.PI / 2)));
+el('turn-z').addEventListener('click', () => turn(new THREE.Matrix4().makeRotationZ(Math.PI / 2)));
+el('rebuild').addEventListener('click', rebuild);
 el('recenter').addEventListener('click', () => viewer?.recenter());
 el('as-model').addEventListener('change', draw);
 asBricks.addEventListener('change', draw);
@@ -103,15 +106,27 @@ async function open(file: File): Promise<void> {
 
 function show(name: string, geometry: THREE.BufferGeometry): void {
   current?.geometry.dispose();
-  current = { name, geometry };
+  current = { name, geometry, turn: new THREE.Matrix4() };
   el('empty').hidden = true;
+  showTurn();
   void update();
 }
 
-function rotate(axis: 'x' | 'z'): void {
+/** Vira o modelo um quarto de volta na tela, com pinos e tudo. */
+function turn(quarter: THREE.Matrix4): void {
   if (!current) return;
-  if (axis === 'x') current.geometry.rotateX(Math.PI / 2);
-  else current.geometry.rotateZ(Math.PI / 2);
+  const { elements } = current.turn.premultiply(quarter);
+  elements.forEach((value, i) => (elements[i] = Math.round(value))); // Só há zeros e uns: tira a sobra das contas.
+  showTurn();
+  draw();
+}
+
+/** Refaz a montagem na posição da tela, com os pinos para cima. */
+function rebuild(): void {
+  if (!current) return;
+  current.geometry.applyMatrix4(current.turn);
+  current.turn.identity();
+  showTurn();
   if (!asBricks.checked) draw();
   void update();
 }
@@ -222,8 +237,18 @@ class ModelChanged extends Error {}
 
 function draw(): void {
   if (!current || !model) return;
-  if (asBricks.checked) viewer?.showBricks(model, { reinforced: showReinforced.checked, fragile: showFragile.checked });
-  else viewer?.showModel(current.geometry);
+  const { geometry, turn } = current;
+  if (asBricks.checked) viewer?.showBricks(model, turn, { reinforced: showReinforced.checked, fragile: showFragile.checked });
+  else viewer?.showModel(geometry, turn);
+}
+
+/** Só oferece refazer a montagem quando o modelo está virado. */
+function showTurn(): void {
+  const upright = !current || current.turn.equals(new THREE.Matrix4());
+  el('rebuild').hidden = upright;
+  el('turn-hint').textContent = upright
+    ? 'O modelo veio deitado? Gire até ele ficar de pé.'
+    : 'Ele fica de pé assim? Então refaça a montagem, para os pinos apontarem para cima.';
 }
 
 function showStuds(): void {

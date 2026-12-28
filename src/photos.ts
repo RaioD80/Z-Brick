@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BrickPainter, cornerOf, disposeBricks, lights } from './bricks';
+import { BrickPainter, cornerOf, disposeBricks, lights, STUD_HEIGHT } from './bricks';
 import type { Photo } from './manual';
 import type { Piece } from './pieces';
 import { LAYER } from './voxelize';
@@ -60,7 +60,7 @@ export class PhotoStudio {
     const corner = new THREE.Vector3();
     for (const { x, y, z, w, d } of pieces) {
       for (const cx of [x, x + w]) {
-        for (const cy of [y * LAYER, (y + 1) * LAYER + 0.2]) {
+        for (const cy of [y * LAYER, (y + 1) * LAYER + STUD_HEIGHT]) {
           for (const cz of [z, z + d]) {
             const depth = corner.set(cx, cy, cz).dot(VIEW);
             const [across, along] = [corner.dot(RIGHT), corner.dot(UP)];

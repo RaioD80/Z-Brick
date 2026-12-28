@@ -9,6 +9,9 @@ export const COLORS = {
   floating: 0xd8402f,
 };
 
+/** Quanto o pino sobe acima da peça. */
+export const STUD_HEIGHT = 0.2;
+
 export function lights(): THREE.Light[] {
   const sun = new THREE.DirectionalLight(0xffffff, 2.4);
   sun.position.set(8, 16, 12);
@@ -37,7 +40,7 @@ export class BrickPainter {
           const { y } = piece;
           const openTop = !filled(v, x, y + 1, z);
           if (openTop) {
-            studs.push(x + ox + 0.5, (y + 1) * LAYER + 0.1, z + oz + 0.5);
+            studs.push(x + ox + 0.5, (y + 1) * LAYER + STUD_HEIGHT / 2, z + oz + 0.5);
             studColors.push(colorOf(piece));
           }
           visible ||= openTop || !filled(v, x, y - 1, z) || !filled(v, x - 1, y, z) ||
@@ -59,7 +62,7 @@ export class BrickPainter {
       mesh.name = sizeName(list[0]);
       group.add(mesh);
     }
-    group.add(instances(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 14), this.studMaterial, studs, studColors));
+    group.add(instances(new THREE.CylinderGeometry(0.3, 0.3, STUD_HEIGHT, 14), this.studMaterial, studs, studColors));
     return group;
   }
 
