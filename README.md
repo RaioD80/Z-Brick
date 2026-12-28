@@ -1,4 +1,4 @@
-# Z-Brick
+# ZBricks
 
 Site gratuito que transforma um modelo 3D em uma versão de tijolinhos de montar, com um manual em PDF. Tudo roda no navegador: o arquivo não é enviado para nenhum servidor.
 
