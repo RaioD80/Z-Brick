@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildBricks, disposeBricks, outlineTexture } from './bricks';
+import { LAYER, type Voxels } from './voxelize';
 
 const PREVIEW_SIZE = 10;
 
@@ -12,6 +14,13 @@ export class Viewer {
     new THREE.BufferGeometry(),
     new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.55, side: THREE.DoubleSide }),
   );
+  private readonly brickMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf2b632, roughness: 0.5, map: outlineTexture(),
+  });
+  private readonly studMaterial = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
+  private bricks: THREE.Group | undefined;
+  private grid = new THREE.GridHelper(24, 24, 0x5f8577, 0xa9c0b6);
+  private height = 0;
   private queued = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -21,7 +30,7 @@ export class Viewer {
     const sun = new THREE.DirectionalLight(0xffffff, 2.4);
     sun.position.set(8, 16, 12);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa39a, 1.8), sun);
-    this.scene.add(new THREE.GridHelper(24, 24, 0x5f8577, 0xa9c0b6));
+    this.scene.add(this.grid);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
 
@@ -35,8 +44,8 @@ export class Viewer {
     this.recenter();
   }
 
-  /** Mostra o modelo apoiado no chão. A geometria original não é alterada. */
-  show(geometry: THREE.BufferGeometry): void {
+  /** Mostra o modelo original apoiado no chão, sem alterar a geometria. */
+  showModel(geometry: THREE.BufferGeometry): void {
     geometry.computeBoundingBox();
     const box = geometry.boundingBox!;
     const size = box.getSize(new THREE.Vector3());
@@ -48,18 +57,53 @@ export class Viewer {
     this.mesh.scale.setScalar(scale);
     this.mesh.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     this.mesh.visible = true;
-    this.recenter();
+    this.removeBricks();
+    this.setGrid(24, 1);
+    this.setHeight(size.y * scale);
+  }
+
+  /** Mostra os blocos. Cada quadrado do chão passa a valer um pino. */
+  showBricks(voxels: Voxels): void {
+    this.removeBricks();
+    const longest = Math.max(voxels.nx, voxels.ny * LAYER, voxels.nz);
+    const scale = PREVIEW_SIZE / longest;
+    this.bricks = buildBricks(voxels, this.brickMaterial, this.studMaterial);
+    this.bricks.scale.setScalar(scale);
+    this.scene.add(this.bricks);
+    this.mesh.visible = false;
+    this.setGrid(Math.ceil(longest * 1.2) * 2, scale);
+    this.setHeight(voxels.ny * LAYER * scale);
+  }
+
+  private removeBricks(): void {
+    if (!this.bricks) return;
+    this.scene.remove(this.bricks);
+    disposeBricks(this.bricks);
+    this.bricks = undefined;
+  }
+
+  private setGrid(cells: number, scale: number): void {
+    this.scene.remove(this.grid);
+    this.grid.dispose();
+    this.grid = new THREE.GridHelper(cells, cells, 0x5f8577, 0xa9c0b6);
+    this.grid.scale.setScalar(scale);
+    this.scene.add(this.grid);
+  }
+
+  /** Acompanha a nova altura sem mudar o ângulo que a pessoa escolheu. */
+  private setHeight(height: number): void {
+    const move = (height - this.height) / 2;
+    this.height = height;
+    this.controls.target.y += move;
+    this.camera.position.y += move;
+    this.controls.update();
+    this.render();
   }
 
   recenter(): void {
-    let height = 0;
-    if (this.mesh.visible) {
-      const box = this.mesh.geometry.boundingBox!;
-      height = (box.max.y - box.min.y) * this.mesh.scale.y;
-    }
     // Em telas estreitas a câmera precisa se afastar para caber na largura.
     const distance = 21 / Math.min(1, this.camera.aspect);
-    this.controls.target.set(0, height / 2, 0);
+    this.controls.target.set(0, this.height / 2, 0);
     this.camera.position
       .set(0.6, 0.45, 0.85)
       .normalize()

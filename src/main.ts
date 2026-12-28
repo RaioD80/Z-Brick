@@ -3,14 +3,19 @@ import * as THREE from 'three';
 import { checkSize, formatOf, loadModel, ModelError } from './loadModel';
 import { sampleModel } from './sample';
 import { Viewer } from './viewer';
+import { LAYER_MM, STUD_MM, voxelize, type Voxels } from './voxelize';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = el<HTMLInputElement>('file');
 const drop = el('drop');
 const status = el('status');
+const studs = el<HTMLInputElement>('studs');
+const asBricks = el<HTMLInputElement>('as-bricks');
 
 let viewer: Viewer | undefined;
 let current: THREE.BufferGeometry | undefined;
+let voxels: Voxels | undefined;
+let resizeTimer = 0;
 let lastRequest = 0;
 
 try {
@@ -51,6 +56,14 @@ el('sample').addEventListener('click', () => {
 el('rotate-x').addEventListener('click', () => rotate('x'));
 el('rotate-z').addEventListener('click', () => rotate('z'));
 el('recenter').addEventListener('click', () => viewer?.recenter());
+el('as-model').addEventListener('change', draw);
+asBricks.addEventListener('change', draw);
+studs.addEventListener('input', () => {
+  showStuds();
+  clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(convert, 120); // Espera o dedo parar no controle.
+});
+showStuds();
 
 async function open(file: File): Promise<void> {
   if (!viewer) return;
@@ -71,11 +84,12 @@ async function open(file: File): Promise<void> {
 }
 
 function show(name: string, geometry: THREE.BufferGeometry): void {
+  if (current !== geometry) current?.dispose();
   current = geometry;
-  viewer?.show(geometry);
   el('name').textContent = name;
   el('triangles').textContent = (geometry.getAttribute('position').count / 3).toLocaleString('pt-BR');
-  showProportions(geometry);
+  convert();
+  viewer?.recenter();
   el('details').hidden = false;
   el('empty').hidden = true;
 }
@@ -84,18 +98,30 @@ function rotate(axis: 'x' | 'z'): void {
   if (!current) return;
   if (axis === 'x') current.rotateX(Math.PI / 2);
   else current.rotateZ(Math.PI / 2);
-  viewer?.show(current);
-  showProportions(current);
+  convert();
 }
 
-/** Medidas relativas ao maior lado: os arquivos nem sempre dizem a unidade. */
-function showProportions(geometry: THREE.BufferGeometry): void {
-  const size = geometry.boundingBox!.getSize(new THREE.Vector3());
-  const largest = Math.max(size.x, size.y, size.z);
-  el('size').textContent = size
-    .toArray()
-    .map((side) => `${Math.round((side / largest) * 100)}%`)
-    .join(' × ');
+function convert(): void {
+  clearTimeout(resizeTimer);
+  if (!current) return;
+  voxels = voxelize(current.getAttribute('position').array, studs.valueAsNumber);
+  const cm = (count: number, mm: number) =>
+    ((count * mm) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  el('size').textContent = `${voxels.nx} × ${voxels.nz} pinos, ${voxels.ny} camadas`;
+  el('size-cm').textContent =
+    `${cm(voxels.nx, STUD_MM)} × ${cm(voxels.nz, STUD_MM)} × ${cm(voxels.ny, LAYER_MM)} cm`;
+  el('blocks').textContent = voxels.count.toLocaleString('pt-BR');
+  draw();
+}
+
+function draw(): void {
+  if (!current || !voxels) return;
+  if (asBricks.checked) viewer?.showBricks(voxels);
+  else viewer?.showModel(current);
+}
+
+function showStuds(): void {
+  el('studs-value').textContent = `${studs.value} pinos`;
 }
 
 function setStatus(message: string, isError = false): void {

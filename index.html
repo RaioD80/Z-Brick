@@ -26,10 +26,20 @@
         <p id="status" role="status"></p>
 
         <div id="details" hidden>
+          <fieldset class="switch">
+            <legend class="sr-only">O que mostrar na prévia</legend>
+            <label><input type="radio" name="mode" id="as-bricks" checked /><span>Tijolinhos</span></label>
+            <label><input type="radio" name="mode" id="as-model" /><span>Original</span></label>
+          </fieldset>
+          <div>
+            <label class="slider" for="studs">Lado maior <output id="studs-value" for="studs"></output></label>
+            <input type="range" id="studs" min="8" max="64" value="24" />
+          </div>
           <dl>
-            <dt>Arquivo</dt><dd id="name"></dd>
-            <dt>Triângulos</dt><dd id="triangles"></dd>
-            <dt>Proporção (L × A × P)</dt><dd id="size"></dd>
+            <dt>Arquivo</dt><dd><span id="name"></span> (<span id="triangles"></span> triângulos)</dd>
+            <dt>Largura × profundidade, altura</dt><dd id="size"></dd>
+            <dt>Tamanho montado (L × P × A)</dt><dd id="size-cm"></dd>
+            <dt>Blocos 1x1, antes de juntar em peças maiores</dt><dd id="blocks"></dd>
           </dl>
           <p class="hint">O modelo está deitado? Gire até ele ficar de pé.</p>
           <div class="row">

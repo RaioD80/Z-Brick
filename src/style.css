@@ -40,6 +40,16 @@ button:disabled { opacity: 0.5; cursor: default; }
 #status:empty { display: none; }
 #status.error { padding: 10px 12px; border-radius: 8px; background: #fdecea; color: #8c1d11; }
 #details { display: flex; flex-direction: column; gap: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.switch { display: flex; margin: 0; padding: 0; border: 1px solid #8ca59a; border-radius: 8px; overflow: hidden; }
+.switch label { flex: 1; position: relative; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; }
+.switch span { display: grid; place-items: center; min-height: 44px; }
+.switch input:checked + span { background: var(--ink); color: #fff; font-weight: 600; }
+.switch input:focus-visible + span { outline: 3px solid #1f6feb; outline-offset: -3px; }
+.slider { display: flex; justify-content: space-between; }
+.slider output { font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type='range'] { width: 100%; height: 44px; margin: 0; accent-color: var(--red); }
 dl { margin: 0; }
 dt { font-size: 0.875rem; color: var(--muted); }
 dd { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
