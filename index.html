@@ -42,7 +42,15 @@
             <dt>Peças</dt><dd id="pieces"></dd>
           </dl>
           <ul id="sizes" aria-label="Peças por tamanho"></ul>
-          <p class="warning" id="loose" hidden></p>
+          <section aria-labelledby="stability">
+            <h2 id="stability">Estabilidade</h2>
+            <ul id="checks"></ul>
+            <label class="option" id="fragile"><input type="checkbox" id="show-fragile" /><span>Destacar em roxo os pontos frágeis</span></label>
+            <div id="reinforced">
+              <label class="option"><input type="checkbox" id="show-reinforced" /><span id="reinforced-label"></span></label>
+              <p class="hint">São peças acrescentadas ou aumentadas para prender partes finas.</p>
+            </div>
+          </section>
           <p class="hint">O modelo está deitado? Gire até ele ficar de pé.</p>
           <div class="row">
             <button type="button" id="rotate-x">Tombar</button>
@@ -55,6 +63,7 @@
       <section class="stage" aria-label="Prévia 3D">
         <canvas id="view" aria-label="Prévia 3D do modelo"></canvas>
         <p class="empty" id="empty">A prévia aparece aqui</p>
+        <p class="busy" id="busy" role="status" hidden>Montando os tijolinhos…</p>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

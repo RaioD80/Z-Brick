@@ -1,10 +1,13 @@
 import './style.css';
 import * as THREE from 'three';
+import { Converter } from './converter';
 import { checkSize, formatOf, loadModel, ModelError } from './loadModel';
-import { buildPieces, SIZES, sizeName, type Piece } from './pieces';
+import { SIZES, sizeName } from './pieces';
+import { reinforcementLabel, stabilityChecks } from './report';
 import { sampleModel } from './sample';
+import type { StableModel } from './stability';
 import { Viewer } from './viewer';
-import { LAYER_MM, STUD_MM, voxelize, type Voxels } from './voxelize';
+import { LAYER_MM, STUD_MM } from './voxelize';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = el<HTMLInputElement>('file');
@@ -12,12 +15,22 @@ const drop = el('drop');
 const status = el('status');
 const studs = el<HTMLInputElement>('studs');
 const asBricks = el<HTMLInputElement>('as-bricks');
+const showReinforced = el<HTMLInputElement>('show-reinforced');
+const showFragile = el<HTMLInputElement>('show-fragile');
 
+interface Source {
+  name: string;
+  geometry: THREE.BufferGeometry;
+}
+
+const converter = new Converter();
 let viewer: Viewer | undefined;
-let current: THREE.BufferGeometry | undefined;
-let voxels: Voxels | undefined;
-let pieces: Piece[] = [];
+let current: Source | undefined;
+/** O que está na tela: só muda quando a conversão termina. */
+let shown: Source | undefined;
+let model: StableModel | undefined;
 let resizeTimer = 0;
+let busyTimer = 0;
 let lastRequest = 0;
 
 try {
@@ -60,10 +73,12 @@ el('rotate-z').addEventListener('click', () => rotate('z'));
 el('recenter').addEventListener('click', () => viewer?.recenter());
 el('as-model').addEventListener('change', draw);
 asBricks.addEventListener('change', draw);
+showReinforced.addEventListener('change', draw);
+showFragile.addEventListener('change', draw);
 studs.addEventListener('input', () => {
   showStuds();
   clearTimeout(resizeTimer);
-  resizeTimer = window.setTimeout(convert, 120); // Espera o dedo parar no controle.
+  resizeTimer = window.setTimeout(update, 120); // Espera o dedo parar no controle.
 });
 showStuds();
 
@@ -86,34 +101,53 @@ async function open(file: File): Promise<void> {
 }
 
 function show(name: string, geometry: THREE.BufferGeometry): void {
-  if (current !== geometry) current?.dispose();
-  current = geometry;
-  el('name').textContent = name;
-  el('triangles').textContent = (geometry.getAttribute('position').count / 3).toLocaleString('pt-BR');
-  convert();
-  viewer?.recenter();
-  el('details').hidden = false;
+  current?.geometry.dispose();
+  current = { name, geometry };
   el('empty').hidden = true;
+  void update();
 }
 
 function rotate(axis: 'x' | 'z'): void {
   if (!current) return;
-  if (axis === 'x') current.rotateX(Math.PI / 2);
-  else current.rotateZ(Math.PI / 2);
-  convert();
+  if (axis === 'x') current.geometry.rotateX(Math.PI / 2);
+  else current.geometry.rotateZ(Math.PI / 2);
+  if (!asBricks.checked) draw();
+  void update();
 }
 
-function convert(): void {
+/** Refaz os tijolinhos. Se for chamada de novo antes do fim, só a última chamada continua. */
+async function update(): Promise<void> {
   clearTimeout(resizeTimer);
+  clearTimeout(busyTimer);
   if (!current) return;
-  voxels = voxelize(current.getAttribute('position').array, studs.valueAsNumber);
+  const source = current;
+  busyTimer = window.setTimeout(() => (el('busy').hidden = false), 300);
+  try {
+    const triangles = source.geometry.getAttribute('position').array;
+    model = await converter.run({ triangles, studs: studs.valueAsNumber });
+  } catch (error) {
+    console.error(error);
+    setStatus('Não deu para montar os tijolinhos. Confira sua internet e tente de novo.', true);
+    return;
+  } finally {
+    clearTimeout(busyTimer);
+    el('busy').hidden = true;
+  }
+  showDetails(source, model);
+  draw();
+  if (shown !== source) viewer?.recenter();
+  shown = source;
+}
+
+function showDetails({ name, geometry }: Source, stable: StableModel): void {
+  const { voxels, pieces, reinforced, fragile } = stable;
   const cm = (count: number, mm: number) =>
     ((count * mm) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  el('name').textContent = name;
+  el('triangles').textContent = (geometry.getAttribute('position').count / 3).toLocaleString('pt-BR');
   el('size').textContent = `${voxels.nx} × ${voxels.nz} pinos, ${voxels.ny} camadas`;
   el('size-cm').textContent =
     `${cm(voxels.nx, STUD_MM)} × ${cm(voxels.nz, STUD_MM)} × ${cm(voxels.ny, LAYER_MM)} cm`;
-  const build = buildPieces(voxels);
-  pieces = build.pieces;
   el('pieces').textContent = pieces.length.toLocaleString('pt-BR');
   el('sizes').replaceChildren(
     ...SIZES.map((name) => {
@@ -124,21 +158,28 @@ function convert(): void {
       return item;
     }),
   );
-  const loose = build.groups - 1;
-  el('loose').hidden = loose === 0;
-  el('loose').textContent =
-    loose === 1 ? '1 parte ainda não encaixa no resto.' : `${loose} partes ainda não encaixam no resto.`;
-  draw();
+  el('checks').replaceChildren(
+    ...stabilityChecks(stable).map(({ level, text }) => {
+      const item = document.createElement('li');
+      item.className = level;
+      item.textContent = text;
+      return item;
+    }),
+  );
+  el('fragile').hidden = fragile.size === 0;
+  el('reinforced').hidden = reinforced.size === 0;
+  el('reinforced-label').textContent = reinforcementLabel(reinforced.size);
+  el('details').hidden = false;
 }
 
 function draw(): void {
-  if (!current || !voxels) return;
-  if (asBricks.checked) viewer?.showBricks(voxels, pieces);
-  else viewer?.showModel(current);
+  if (!current || !model) return;
+  if (asBricks.checked) viewer?.showBricks(model, { reinforced: showReinforced.checked, fragile: showFragile.checked });
+  else viewer?.showModel(current.geometry);
 }
 
 function showStuds(): void {
-  el('studs-value').textContent = `${studs.value} pinos`;
+  el('studs-value').textContent = `até ${studs.value} pinos`; // Uma ponta fina demais pode ficar de fora.
 }
 
 function setStatus(message: string, isError = false): void {

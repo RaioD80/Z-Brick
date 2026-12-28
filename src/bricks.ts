@@ -4,27 +4,28 @@ import { filled, LAYER, type Voxels } from './voxelize';
 
 /** Desenha as peças de montar. Cada pino mede 1. */
 export class BrickPainter {
-  private readonly studMaterial: THREE.Material;
+  /** Os materiais são brancos: a cor vem de cada peça. */
+  private readonly studMaterial = new THREE.MeshStandardMaterial({ roughness: 0.5 });
   private readonly faces = new Map<string, THREE.Material>();
 
-  constructor(private readonly color: number) {
-    this.studMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.5 });
-  }
-
   /** Só entram as peças que aparecem por fora. */
-  build(v: Voxels, pieces: Piece[]): THREE.Group {
+  build(v: Voxels, pieces: Piece[], colorOf: (piece: Piece) => number): THREE.Group {
     // Deslocamento inteiro: as peças ficam alinhadas às linhas do chão.
     const ox = -Math.floor(v.nx / 2);
     const oz = -Math.floor(v.nz / 2);
     const bodies = new Map<string, Piece[]>();
     const studs: number[] = [];
+    const studColors: number[] = [];
     for (const piece of pieces) {
       let visible = false;
       for (let z = piece.z; z < piece.z + piece.d; z++) {
         for (let x = piece.x; x < piece.x + piece.w; x++) {
           const { y } = piece;
           const openTop = !filled(v, x, y + 1, z);
-          if (openTop) studs.push(x + ox + 0.5, (y + 1) * LAYER + 0.1, z + oz + 0.5);
+          if (openTop) {
+            studs.push(x + ox + 0.5, (y + 1) * LAYER + 0.1, z + oz + 0.5);
+            studColors.push(colorOf(piece));
+          }
           visible ||= openTop || !filled(v, x, y - 1, z) || !filled(v, x - 1, y, z) ||
             !filled(v, x + 1, y, z) || !filled(v, x, y, z - 1) || !filled(v, x, y, z + 1);
         }
@@ -40,11 +41,11 @@ export class BrickPainter {
       const { w, d } = list[0];
       const [side, top, front] = [this.face(d, LAYER), this.face(w, d), this.face(w, LAYER)];
       const at = list.flatMap((p) => [p.x + ox + w / 2, (p.y + 0.5) * LAYER, p.z + oz + d / 2]);
-      const mesh = instances(new THREE.BoxGeometry(w, LAYER, d), [side, side, top, top, front, front], at);
+      const mesh = instances(new THREE.BoxGeometry(w, LAYER, d), [side, side, top, top, front, front], at, list.map(colorOf));
       mesh.name = sizeName(list[0]);
       group.add(mesh);
     }
-    group.add(instances(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 14), this.studMaterial, studs));
+    group.add(instances(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 14), this.studMaterial, studs, studColors));
     return group;
   }
 
@@ -53,9 +54,7 @@ export class BrickPainter {
     const key = `${width}x${height}`;
     let material = this.faces.get(key);
     if (!material) {
-      material = new THREE.MeshStandardMaterial({
-        color: this.color, roughness: 0.5, map: outlineTexture(width * 64, height * 64),
-      });
+      material = new THREE.MeshStandardMaterial({ roughness: 0.5, map: outlineTexture(width * 64, height * 64) });
       this.faces.set(key, material);
     }
     return material;
@@ -71,12 +70,14 @@ export function disposeBricks(group: THREE.Group): void {
 }
 
 function instances(
-  geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], at: number[],
+  geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], at: number[], colors: number[],
 ): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geometry, material, at.length / 3);
   const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
   for (let i = 0; i < mesh.count; i++) {
     mesh.setMatrixAt(i, matrix.makeTranslation(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]));
+    mesh.setColorAt(i, color.setHex(colors[i]));
   }
   return mesh;
 }

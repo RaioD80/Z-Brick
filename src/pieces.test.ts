@@ -1,58 +1,16 @@
 import { expect, it } from 'vitest';
-import { buildPieces, SIZES, sizeName } from './pieces';
+import { buildPieces, sizeName } from './pieces';
 import { sampleModel } from './sample';
-import { voxelize, type Voxels } from './voxelize';
-
-/** Monta um modelo a partir de uma regra: quais blocos estão cheios. */
-function model(nx: number, ny: number, nz: number, full: (x: number, y: number, z: number) => boolean = () => true): Voxels {
-  const cells = new Uint8Array(nx * ny * nz);
-  for (let y = 0, i = 0; y < ny; y++)
-    for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++, i++) cells[i] = full(x, y, z) ? 1 : 0;
-  return { nx, ny, nz, cells, count: cells.reduce((a, b) => a + b, 0) };
-}
-
-/** Conta os conjuntos presos por encaixe, sem usar o resultado do próprio algoritmo. */
-function countGroups(v: Voxels, { pieces }: ReturnType<typeof buildPieces>): number {
-  const owner = new Map<string, number>();
-  pieces.forEach((p, id) => {
-    for (let z = p.z; z < p.z + p.d; z++) for (let x = p.x; x < p.x + p.w; x++) owner.set(`${x},${p.y},${z}`, id);
-  });
-  const links = pieces.map(() => new Set<number>());
-  for (const [key, id] of owner) {
-    const [x, y, z] = key.split(',').map(Number);
-    const above = owner.get(`${x},${y + 1},${z}`);
-    if (above !== undefined) links[id].add(above), links[above].add(id);
-  }
-  expect(owner.size).toBe(v.count);
-  const seen = new Set<number>();
-  let groups = 0;
-  pieces.forEach((_, start) => {
-    if (seen.has(start)) return;
-    groups++;
-    const stack = [start];
-    while (stack.length) {
-      const id = stack.pop()!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      stack.push(...links[id]);
-    }
-  });
-  return groups;
-}
+import { countGroups, expectExactCover, model } from './testHelpers';
+import { voxelize } from './voxelize';
 
 const duck = (studs: number) => voxelize(sampleModel().getAttribute('position').array, studs);
 
 it.each([8, 24, 64])('cobre o patinho de %i pinos sem sobra nem sobreposição', (studs) => {
   const v = duck(studs);
   const build = buildPieces(v);
-  const used = new Uint8Array(v.cells.length);
-  for (const p of build.pieces) {
-    expect(SIZES).toContain(sizeName(p));
-    for (let z = p.z; z < p.z + p.d; z++)
-      for (let x = p.x; x < p.x + p.w; x++) used[x + v.nx * (z + v.nz * p.y)]++;
-  }
-  expect(used).toEqual(v.cells);
-  expect(build.groups).toBe(countGroups(v, build));
+  expectExactCover(v, build.pieces);
+  expect(build.groups).toBe(countGroups(build.pieces));
 });
 
 it('usa bem menos peças do que blocos', () => {
@@ -75,4 +33,10 @@ it.each([
 
 it('conta as partes que não encaixam', () => {
   expect(buildPieces(model(5, 3, 2, (x) => x !== 2)).groups).toBe(2);
+});
+
+it('prende um bloco pendurado na mesma peça que o vizinho apoiado', () => {
+  // Uma aba de um bloco que sai da camada do meio.
+  const build = buildPieces(model(5, 3, 2, (x, y, z) => x < 4 || (y === 1 && z === 0)));
+  expect(build.groups).toBe(1);
 });

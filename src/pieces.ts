@@ -17,12 +17,14 @@ export interface Build {
 
 /** Peças disponíveis, da maior para a menor. */
 export const SIZES = ['2x4', '2x2', '1x2', '1x1'] as const;
-const SHAPES = [[4, 2], [2, 4], [2, 2], [2, 1], [1, 2], [1, 1]];
+export const SHAPES = [[4, 2], [2, 4], [2, 2], [2, 1], [1, 2], [1, 1]];
 
 export const sizeName = (p: Piece) => `${Math.min(p.w, p.d)}x${Math.max(p.w, p.d)}`;
 
 /** Peso de unir conjuntos soltos ao escolher uma peça. Cada camada testa todos e fica com o melhor. */
 const JOIN_WEIGHTS = [0, 10, 40];
+/** Peso de cada bloco pendurado que a peça prende: vem antes de qualquer peça do miolo. */
+const HANG_WEIGHT = 40;
 /** Um conjunto solto a menos vale até este número de peças a mais. */
 const GROUP_COST = 4;
 
@@ -59,7 +61,7 @@ interface Layer {
 
 /** Coloca primeiro a peça que mais vale a pena, até não sobrar nenhum bloco. */
 function coverLayer(v: Voxels, y: number, below: Int32Array, before: number[], joinWeight: number): Layer {
-  const { nx, nz, cells } = v;
+  const { nx, ny, nz, cells } = v;
   const base = nx * nz * y;
   const ids = new Int32Array(nx * nz).fill(-1);
   const parent = before.slice();
@@ -79,14 +81,19 @@ function coverLayer(v: Voxels, y: number, below: Int32Array, before: number[], j
     }
     return true;
   };
+  /** Bloco sem nada em cima nem embaixo: só fica preso se dividir a peça com um vizinho que tenha. */
+  const hangs = (i: number) => below[i] < 0 && !(y + 1 < ny && cells[base + nx * nz + i]);
   const touching: number[] = [];
   const roots: number[] = [];
-  /** Preenche `touching` com as peças de baixo e `roots` com os conjuntos delas. */
+  let hanging = 0;
+  /** Preenche `touching` com as peças de baixo, `roots` com os conjuntos delas e `hanging`. */
   const look = (at: number, w: number, d: number) => {
-    touching.length = roots.length = 0;
+    touching.length = roots.length = hanging = 0;
     for (let dz = 0; dz < d; dz++) {
       for (let dx = 0; dx < w; dx++) {
-        const id = below[at + dx + nx * dz];
+        const i = at + dx + nx * dz;
+        if (hangs(i)) hanging++;
+        const id = below[i];
         if (id < 0 || touching.includes(id)) continue;
         touching.push(id);
         const r = root(id);
@@ -97,9 +104,11 @@ function coverLayer(v: Voxels, y: number, below: Int32Array, before: number[], j
   const score = (at: number, shape: number) => {
     const [w, d] = SHAPES[shape];
     look(at, w, d);
+    // Uma peça que não se prende a nada fica para o fim, se ainda sobrarem blocos.
+    if (hanging === w * d) return hanging;
     // As camadas alternam a direção preferida, como em uma parede de tijolos.
     const crossed = w !== d && w > d === (y % 2 === 0) ? 1 : 0;
-    return 4 * w * d + joinWeight * Math.max(0, roots.length - 1) + 2 * Math.max(0, touching.length - 1) + crossed;
+    return 4 * w * d + HANG_WEIGHT * hanging + joinWeight * Math.max(0, roots.length - 1) + 2 * Math.max(0, touching.length - 1) + crossed;
   };
 
   // Fila por pontuação. Unir conjuntos só diminui a nota das outras opções, então basta conferir na saída.
