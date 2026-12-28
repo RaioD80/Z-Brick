@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBricks, disposeBricks, outlineTexture } from './bricks';
+import { BrickPainter, disposeBricks } from './bricks';
+import type { Piece } from './pieces';
 import { LAYER, type Voxels } from './voxelize';
 
 const PREVIEW_SIZE = 10;
@@ -14,10 +15,7 @@ export class Viewer {
     new THREE.BufferGeometry(),
     new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.55, side: THREE.DoubleSide }),
   );
-  private readonly brickMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf2b632, roughness: 0.5, map: outlineTexture(),
-  });
-  private readonly studMaterial = new THREE.MeshStandardMaterial({ color: 0xf2b632, roughness: 0.5 });
+  private readonly painter = new BrickPainter(0xf2b632);
   private bricks: THREE.Group | undefined;
   private grid = new THREE.GridHelper(24, 24, 0x5f8577, 0xa9c0b6);
   /** Tamanho do que está na tela, para a câmera enquadrar. */
@@ -65,12 +63,12 @@ export class Viewer {
     this.setSize(size.multiplyScalar(scale));
   }
 
-  /** Mostra os blocos. Cada quadrado do chão passa a valer um pino. */
-  showBricks(voxels: Voxels): void {
+  /** Mostra as peças. Cada quadrado do chão passa a valer um pino. */
+  showBricks(voxels: Voxels, pieces: Piece[]): void {
     this.removeBricks();
     const longest = Math.max(voxels.nx, voxels.ny * LAYER, voxels.nz);
     const scale = PREVIEW_SIZE / longest;
-    this.bricks = buildBricks(voxels, this.brickMaterial, this.studMaterial);
+    this.bricks = this.painter.build(voxels, pieces);
     this.bricks.scale.setScalar(scale);
     this.scene.add(this.bricks);
     this.mesh.visible = false;

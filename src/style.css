@@ -53,6 +53,8 @@ input[type='range'] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 dl { margin: 0; }
 dt { font-size: 0.875rem; color: var(--muted); }
 dd { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: -8px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.warning { padding: 10px 12px; border-radius: 8px; background: #fff4d6; color: #5c4300; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row button { flex: 1 1 auto; }
 .privacy { margin-top: auto !important; }
@@ -63,4 +65,8 @@ dd { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; font-variant-nu
   main { grid-template-columns: minmax(0, 1fr); }
   .stage { order: -1; height: 48dvh; min-height: 280px; }
   .panel { border-right: 0; }
+}
+/* A prévia continua à vista quando o painel é mais alto que a tela. */
+@media (min-width: 761px) {
+  .stage { position: sticky; top: 0; max-height: 100dvh; }
 }

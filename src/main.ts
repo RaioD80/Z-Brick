@@ -1,6 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { checkSize, formatOf, loadModel, ModelError } from './loadModel';
+import { buildPieces, SIZES, sizeName, type Piece } from './pieces';
 import { sampleModel } from './sample';
 import { Viewer } from './viewer';
 import { LAYER_MM, STUD_MM, voxelize, type Voxels } from './voxelize';
@@ -15,6 +16,7 @@ const asBricks = el<HTMLInputElement>('as-bricks');
 let viewer: Viewer | undefined;
 let current: THREE.BufferGeometry | undefined;
 let voxels: Voxels | undefined;
+let pieces: Piece[] = [];
 let resizeTimer = 0;
 let lastRequest = 0;
 
@@ -110,13 +112,28 @@ function convert(): void {
   el('size').textContent = `${voxels.nx} × ${voxels.nz} pinos, ${voxels.ny} camadas`;
   el('size-cm').textContent =
     `${cm(voxels.nx, STUD_MM)} × ${cm(voxels.nz, STUD_MM)} × ${cm(voxels.ny, LAYER_MM)} cm`;
-  el('blocks').textContent = voxels.count.toLocaleString('pt-BR');
+  const build = buildPieces(voxels);
+  pieces = build.pieces;
+  el('pieces').textContent = pieces.length.toLocaleString('pt-BR');
+  el('sizes').replaceChildren(
+    ...SIZES.map((name) => {
+      const item = document.createElement('li');
+      const count = document.createElement('strong');
+      count.textContent = pieces.filter((piece) => sizeName(piece) === name).length.toLocaleString('pt-BR');
+      item.append(count, ` de ${name}`);
+      return item;
+    }),
+  );
+  const loose = build.groups - 1;
+  el('loose').hidden = loose === 0;
+  el('loose').textContent =
+    loose === 1 ? '1 parte ainda não encaixa no resto.' : `${loose} partes ainda não encaixam no resto.`;
   draw();
 }
 
 function draw(): void {
   if (!current || !voxels) return;
-  if (asBricks.checked) viewer?.showBricks(voxels);
+  if (asBricks.checked) viewer?.showBricks(voxels, pieces);
   else viewer?.showModel(current);
 }
 
